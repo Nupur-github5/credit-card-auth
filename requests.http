@@ -1,0 +1,161 @@
+### Card Authorization System - run these in IntelliJ (HTTP Client) or VS Code (REST Client)
+@gateway = http://localhost:8080
+
+### 1. Login (seeded merchant1 / pass123) - stores the token for later requests
+POST {{gateway}}/auth/login
+Content-Type: application/json
+
+{
+  "username": "merchant1",
+  "password": "pass123"
+}
+
+> {% client.global.set("token", response.body.token); %}
+
+### 2. Register a new merchant (change the username if it already exists -> 409)
+POST {{gateway}}/auth/register
+Content-Type: application/json
+
+{
+  "username": "merchant2",
+  "password": "secret123"
+}
+
+### 3. Approve - active card, limit 100000
+POST {{gateway}}/authorize
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "cardNumber": "4111000000000001",
+  "amount": 2500,
+  "currency": "INR",
+  "merchantId": "M-1001",
+  "country": "IN"
+}
+
+> {% client.global.set("txnId", response.body.txnId); %}
+
+### 4. Blocked card (last digit 6) -> DECLINED / CARD_BLOCKED
+POST {{gateway}}/authorize
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "cardNumber": "4111000000000006",
+  "amount": 100,
+  "currency": "INR",
+  "merchantId": "M-1001",
+  "country": "IN"
+}
+
+### 5. Expired card (last digit 7) -> DECLINED / CARD_EXPIRED
+POST {{gateway}}/authorize
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "cardNumber": "4111000000000007",
+  "amount": 100,
+  "currency": "INR",
+  "merchantId": "M-1001",
+  "country": "IN"
+}
+
+### 6. Low limit (last digit 8, limit 1000) -> DECLINED / INSUFFICIENT_LIMIT
+POST {{gateway}}/authorize
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "cardNumber": "4111000000000008",
+  "amount": 5000,
+  "currency": "INR",
+  "merchantId": "M-1001",
+  "country": "IN"
+}
+
+### 7. Fraud flagged: amount > 50000 (+40) and foreign country (+30) = 70 -> DECLINED / FRAUD_SUSPECTED, hold rolled back
+POST {{gateway}}/authorize
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "cardNumber": "4111000000000010",
+  "amount": 75000,
+  "currency": "USD",
+  "merchantId": "M-2002",
+  "country": "US"
+}
+
+### 8a. Velocity test - send 8a..8f quickly (within 1 minute). Each is > 50000 (+40);
+###     the 6th in a minute adds velocity (+40) = 80 -> FRAUD_SUSPECTED
+POST {{gateway}}/authorize
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "cardNumber": "4111000000000009", "amount": 60000, "currency": "INR", "merchantId": "M-3003", "country": "IN" }
+
+### 8b. Velocity 2
+POST {{gateway}}/authorize
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "cardNumber": "4111000000000009", "amount": 60000, "currency": "INR", "merchantId": "M-3003", "country": "IN" }
+
+### 8c. Velocity 3
+POST {{gateway}}/authorize
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "cardNumber": "4111000000000009", "amount": 60000, "currency": "INR", "merchantId": "M-3003", "country": "IN" }
+
+### 8d. Velocity 4
+POST {{gateway}}/authorize
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "cardNumber": "4111000000000009", "amount": 60000, "currency": "INR", "merchantId": "M-3003", "country": "IN" }
+
+### 8e. Velocity 5
+POST {{gateway}}/authorize
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "cardNumber": "4111000000000009", "amount": 60000, "currency": "INR", "merchantId": "M-3003", "country": "IN" }
+
+### 8f. Velocity 6 -> DECLINED / FRAUD_SUSPECTED
+POST {{gateway}}/authorize
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "cardNumber": "4111000000000009", "amount": 60000, "currency": "INR", "merchantId": "M-3003", "country": "IN" }
+
+### 9. Get the transaction created by request 3
+GET {{gateway}}/authorize/{{txnId}}
+Authorization: Bearer {{token}}
+
+### 10. Get a card (shows creditLimit, heldAmount, availableLimit)
+GET {{gateway}}/cards/4111000000000001
+Authorization: Bearer {{token}}
+
+### 11. Release the hold of request 3 (idempotent: a second call returns released=false)
+POST {{gateway}}/cards/release
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "txnId": "{{txnId}}"
+}
+
+### 12. No token -> 401 JSON from the gateway
+POST {{gateway}}/authorize
+Content-Type: application/json
+
+{
+  "cardNumber": "4111000000000001",
+  "amount": 100,
+  "currency": "INR",
+  "merchantId": "M-1001",
+  "country": "IN"
+}

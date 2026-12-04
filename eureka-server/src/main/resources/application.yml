@@ -1,0 +1,24 @@
+server:
+  port: 8761
+
+spring:
+  application:
+    name: eureka-server
+
+eureka:
+  instance:
+    hostname: localhost
+  client:
+    register-with-eureka: false
+    fetch-registry: false
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  server:
+    enable-self-preservation: false
+    eviction-interval-timer-in-ms: 5000
+    response-cache-update-interval-ms: 3000
+    use-read-only-response-cache: false
+
+logging:
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %5p [${spring.application.name}] [%X{requestId:-}] %logger{36} - %m%n"
