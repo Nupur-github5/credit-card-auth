@@ -42,7 +42,7 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getURI().getRawPath();
-        if (path.startsWith("/auth/")) {
+        if (path.startsWith("/auth/") || isPublicStaticPath(path)) {
             return chain.filter(exchange);
         }
         String header = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
@@ -60,6 +60,14 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         } catch (JwtException | IllegalArgumentException ex) {
             return reject(exchange, "Invalid or expired token");
         }
+    }
+
+    /** The demo page (src/main/resources/static) is public; the API routes still need a JWT. */
+    static boolean isPublicStaticPath(String path) {
+        return path.equals("/")
+                || path.equals("/index.html")
+                || path.equals("/favicon.ico")
+                || path.startsWith("/static/");
     }
 
     private Mono<Void> reject(ServerWebExchange exchange, String message) {
