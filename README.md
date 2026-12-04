@@ -60,8 +60,23 @@ Flagged when score >= 70.
 ## Prerequisites
 - **JDK 17**. Run `java -version` and `javac -version`; both must work. You need a full JDK, not only a JRE.
   Set `JAVA_HOME` to the JDK folder.
+  On Linux, check that `JAVA_HOME` points to a full JDK 17. If `java` on your PATH is a newer runtime without `javac`,
+  the build fails with `release version 17 not supported`. Point the build at JDK 17 explicitly:
+  ```bash
+  ls /usr/lib/jvm/                                      # find the JDK 17 folder
+  export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64   # Ubuntu's default path for OpenJDK 17
+  ```
+  The built jars run fine on Java 17 or newer.
 - **MySQL 8** running on `localhost:3306`. The default login is `root` / `root`. The databases are created
   automatically (`createDatabaseIfNotExist=true`).
+  On Ubuntu, MySQL's `root` user logs in through the system account (`auth_socket`) and has no password, so the
+  services fail with `Access denied for user 'root'@'localhost'`. Give root the password `root` once:
+  ```bash
+  sudo mysql -e "ALTER USER 'root'@'localhost' IDENTIFIED WITH caching_sha2_password BY 'root'; FLUSH PRIVILEGES;"
+  mysql -u root -proot -e "SELECT 1"   # check: prints 1
+  ```
+  After this, `sudo mysql` without a password no longer works; use `mysql -u root -p`. If you would rather not change
+  root, create your own MySQL user and set `DB_USERNAME` / `DB_PASSWORD` instead.
 - **Maven**: optional. The project includes the Maven Wrapper (`mvnw.cmd` / `mvnw`), which downloads Maven 3.9.9 on
   first use. You need an internet connection the first time.
 - Optional: IntelliJ IDEA (Community is fine). The Lombok plugin is bundled in recent versions.
@@ -77,13 +92,17 @@ Flagged when score >= 70.
 | `SERVER_PORT` | port in the table above | any service (overrides its port) |
 
 If your MySQL password is not `root`, set it before starting, for example in the same cmd window:
-`set DB_PASSWORD=yourpassword`
+`set DB_PASSWORD=yourpassword` (Windows) or `DB_PASSWORD=yourpassword ./run-all.sh` (Linux/macOS).
 
 ## Build
 ```bat
 mvnw.cmd clean package -DskipTests
 ```
-(or `mvn clean package -DskipTests` if Maven is installed). Each service jar is created as `<module>\target\<module>.jar`.
+On Linux/macOS:
+```bash
+./mvnw clean package -DskipTests
+```
+(or `mvn clean package -DskipTests` if Maven is installed). Each service jar is created as `<module>/target/<module>.jar`.
 
 ## Import into IntelliJ IDEA
 1. **File → Open** and select this folder (the one that contains the parent `pom.xml`). Choose **Open as Project**.
@@ -100,6 +119,16 @@ Start MySQL first, then:
 **Option A, one click (Windows):** double-click `run-all.bat`. It builds the project if any jar is missing, starts
 eureka-server, waits 20 seconds, then opens a separate window for each service.
 
+**Option A, one command (Linux/macOS):**
+```bash
+./run-all.sh     # builds if any jar is missing, starts eureka-server, waits 20 s, starts the rest
+./stop-all.sh    # stops every service started by run-all.sh
+```
+The services run in the background. Each one logs to `logs/<service>.log` and writes its process ID to
+`logs/<service>.pid`. Follow a log with `tail -f logs/api-gateway.log`. Running `./run-all.sh` again skips the services
+that are still running. If the build step fails with `release version 17 not supported`, export `JAVA_HOME` as shown
+in Prerequisites and run it again.
+
 **Option B, manually** (each command in its own terminal, from the project folder):
 ```bat
 java -jar eureka-server\target\eureka-server.jar
@@ -114,10 +143,19 @@ Open http://localhost:8761. After about 30-40 seconds, all 6 applications should
 send requests, because the gateway returns 503 for a service it cannot discover yet.
 
 ## Test
+
+### Demo page
+Open **http://localhost:8080/** in a browser. The api-gateway serves this page, and it needs no token. It logs in as
+`merchant1` automatically, then lets you fill in card number, amount, currency, merchant ID and country and send
+`POST /authorize`. The result shows a green `APPROVED` or red `DECLINED` / reason badge above the JSON response. The page
+lists the test cards ...01 (active), ...06 (blocked), ...07 (expired) and ...08 (low limit); **Use** fills in the
+card number.
+
+### HTTP requests
 Open `requests.http` in IntelliJ (or VS Code with the REST Client extension) and run the requests from top to bottom.
 Request 1 (login) saves the token, and request 3 saves the `txnId` for the later requests.
 
-Using curl from cmd:
+Using curl from cmd (on Linux/macOS, use single quotes around the JSON instead of escaped double quotes):
 ```bat
 curl -X POST http://localhost:8080/auth/login -H "Content-Type: application/json" -d "{\"username\":\"merchant1\",\"password\":\"pass123\"}"
 
@@ -183,7 +221,9 @@ Codes: `VALIDATION_FAILED`, `MALFORMED_JSON`, `UNAUTHORIZED`, `INVALID_CREDENTIA
 ## Troubleshooting
 - **`release version 17 not supported` / no compiler**: `JAVA_HOME` points to a JRE. Install a JDK 17 (for example
   Eclipse Temurin) and point `JAVA_HOME` to it.
-- **`Access denied for user 'root'`**: set `DB_USERNAME` / `DB_PASSWORD` to match your MySQL.
+- **`Access denied for user 'root'`**: set `DB_USERNAME` / `DB_PASSWORD` to match your MySQL. On Ubuntu, see the
+  root password command under Prerequisites.
 - **Gateway returns 503 right after startup**: the services have not registered yet. Wait for them to appear in
   Eureka (about 30 seconds).
 - **Port already in use**: something else is using that port. Stop it, or start the service with `set SERVER_PORT=xxxx`.
+  On Linux, find the process with `ss -ltnp | grep :8080`. `run-all.sh` prints a warning for any port already in use.
